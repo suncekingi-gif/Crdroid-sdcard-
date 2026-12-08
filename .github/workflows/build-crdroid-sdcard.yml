@@ -49,45 +49,24 @@ jobs:
             android-sdk-libsparse-utils \
             file \
             unzip \
-            curl \
+            wget \
             jq \
             cpio \
             gzip \
             lz4
 
           mkdir -p tools work/rom work/out work/mnt_ven work/boot
-          curl -sSL "https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py" -o tools/sdat2img.py
+          wget -q -O tools/sdat2img.py https://raw.githubusercontent.com/xpirt/sdat2img/master/sdat2img.py
           chmod +x tools/sdat2img.py
 
-          MAGISK_TAG=$(curl -sSLI -o /dev/null -w '\%{url_effective}' https://github.com/topjohnwu/Magisk/releases/latest \vert{} awk -F'/' '{print$NF}')
-          curl -sSL "https://github.com/topjohnwu/Magisk/releases/download/${MAGISK_TAG}/Magisk-${MAGISK_TAG}.apk" -o tools/magisk.apk
+          MAGISK_APK_URL="https://github.com/topjohnwu/Magisk/releases/latest/download/app-release.apk"
+          wget -q -O tools/magisk.apk "$MAGISK_APK_URL" || true
+          if [ ! -s tools/magisk.apk ]; then
+            MAGISK_VER=$(wget -qO- https://api.github.com/repos/topjohnwu/Magisk/releases/latest | grep -m1 '"tag_name"' | cut -d'"' -f4)
+            wget -q -O tools/magisk.apk "https://github.com/topjohnwu/Magisk/releases/download/${MAGISK_VER}/Magisk-${MAGISK_VER}.apk"
+          fi
           unzip -j tools/magisk.apk "lib/x86_64/libmagiskboot.so" -d tools/
           mv tools/libmagiskboot.so tools/magiskboot
           chmod +x tools/magiskboot
 
-      - name: Download and extract crDroid ZIP
-        run: |
-          FALLBACK_URL="https://downloads.sourceforge.net/project/crdroid7-mi8937/ROM/crDroidAndroid-11.0-20250629-Mi8937_4_19-v7.53-security.zip"
-          curl -sSL -A "Mozilla/5.0" "${{ inputs.rom_url }}" -o work/rom.zip || \
-            curl -sSL -A "Mozilla/5.0" "${FALLBACK_URL}" -o work/rom.zip
-          unzip -tq work/rom.zip || curl -sSL -A "Mozilla/5.0" "${FALLBACK_URL}" -o work/rom.zip
-          unzip -q work/rom.zip -d work/rom
-          ls -lh work/rom
-
-      - name: Convert system and vendor to raw ext4 images
-        run: |
-          cd work/rom
-          if [ -f system.new.dat.br ]; then
-            brotli -d system.new.dat.br -o system.new.dat
-          fi
-          if [ -f vendor.new.dat.br ]; then
-            brotli -d vendor.new.dat.br -o vendor.new.dat
-          fi
-
-          python3 ../../tools/sdat2img.py system.transfer.list system.new.dat ../out/system_raw.img
-          python3 ../../tools/sdat2img.py vendor.transfer.list vendor.new.dat ../out/vendor_raw.img
-
-          if file ../out/system_raw.img | grep -qi "sparse"; then
-            simg2img ../out/system_raw.img ../out/system-sd.img
-          else
-            mv ../out/system_raw.img ../out/system
+      - name: Download and
